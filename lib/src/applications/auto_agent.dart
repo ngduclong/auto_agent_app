@@ -1,0 +1,61 @@
+import 'package:auto_agent/src/datas/global_data.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import '../commons/shell.dart';
+import '../commons/update.dart';
+
+final appName = 'com.fahasa.auto_agent';
+final appPath = '/data/data/$appName';
+final sharePath = '$appPath/shared_prefs';
+final shareFile = '$sharePath/FlutterSharedPreferences.xml';
+
+final storesPath = '$appPath/stores';
+final HorizontalFile = '$storesPath/Horizontal.xml';
+final VerticalFile = '$storesPath/Vertical.xml';
+
+Future<String> getAppAutoAgentVersion() async {
+  final packageInfo = await PackageInfo.fromPlatform();
+  return packageInfo.version;
+}
+
+Future<bool> updateAppAutoAgent(String url) async {
+  setProcessing(ProcessType.AutoAgentUpdating, true);
+
+  try {
+    String fileName = url.split('/').last.trim();
+
+    final directory = await getDownloadsDirectory();
+    if (directory == null) throw Exception('Could not find storage directory');
+
+    final savePath = '${directory.path}/$fileName';
+
+    if (await downloadFile(url, savePath)) {
+      await setStartupCommands(['rm $savePath', 'reboot']);
+      await installApk(savePath);
+
+      setProcessing(ProcessType.AutoAgentUpdating, false);
+      return true;
+    }
+  } catch (e) {
+    print("Error updateAppAutoAgent: $e");
+  }
+
+  setProcessing(ProcessType.AutoAgentUpdating, false);
+  return false;
+}
+
+Future<void> validateShareFolder() async {
+  String rs = await runShellCommand('ls $appPath', true);
+
+  if (!rs.contains('shared_prefs')) {
+    await runShellCommand('mkdir "$sharePath"', true);
+  }
+}
+
+Future<void> runStartupCommands() async {
+  List<String> startupCommands = await getStartupCommands();
+  if (startupCommands.isNotEmpty) {
+    await setStartupCommands([]);
+    await runShellCommands(startupCommands, false);
+  }
+}
