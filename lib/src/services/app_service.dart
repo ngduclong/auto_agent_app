@@ -25,6 +25,8 @@ int displayOrientation = -1;
 int displayOrientationReponse = -1;
 bool isClientEnabled = false;
 
+int requireRestartAppTime = 0;
+
 void startBackgroundService() async {
   final service = FlutterBackgroundService();
 
@@ -94,7 +96,7 @@ void onStart(ServiceInstance service) async {
   startLiveProcessing();
 
   // Update Processing
-  startCheckUpdateProcessing();
+  // startCheckUpdateProcessing();
 
   // Update when start service
   Timer.periodic(const Duration(seconds: 60), (timer) async {
@@ -187,34 +189,44 @@ Future<void> live() async {
         "version: $fhubTvVersion\nagent_version: $fhubAgentVersion\nip_add: $localIp\nip_wan: $publicIp $status";
     var response = await post(url_live, {"serial": serial, "info": info});
 
-    if (response.statusCode == 200) {
-      var responseBody = jsonDecode(response.body);
+    if (response != null) {
+      if (response.statusCode == 200) {
+        var responseBody = jsonDecode(response.body);
 
-      if (responseBody['success']) {
-        if (responseBody['result'] != null) {
-          var result = responseBody['result'];
+        if (responseBody['success']) {
+          if (responseBody['result'] != null) {
+            var result = responseBody['result'];
 
-          displayOrientationReponse = (result['isHorizontal'] ?? false) ? 1 : 2;
-          if (displayOrientation >= 0 &&
-              displayOrientation != displayOrientationReponse) {
-            changeDisplayOrientation();
+            displayOrientationReponse =
+                (result['isHorizontal'] ?? false) ? 1 : 2;
+            if (displayOrientation >= 0 &&
+                displayOrientation != displayOrientationReponse) {
+              changeDisplayOrientation();
+            }
+
+            if (result['enabled'] != isClientEnabled) {
+              isClientEnabled = result['enabled'];
+              setIsClientEnabledGlobal(isClientEnabled);
+              Logs().addLog("setIsClientEnabled: $isClientEnabled");
+            }
+
+            processActionRequest(result['action']);
           }
 
-          if (result['enabled'] != isClientEnabled) {
-            isClientEnabled = result['enabled'];
-            setIsClientEnabledGlobal(isClientEnabled);
-            Logs().addLog("setIsClientEnabled: $isClientEnabled");
-          }
-
-          processActionRequest(result['action']);
+          requireRestartAppTime = 0;
+          Logs().addLog('[Success] $info');
         }
-
-        Logs().addLog('[Success] $info');
+      } else {
+        Logs().addLog('[Error] $info');
+        Logs().addLog('--> API request failed with status: ${response}');
       }
     } else {
       Logs().addLog('[Error] $info');
-      Logs()
-          .addLog('--> API request failed with status: ${response.statusCode}');
+      Logs().addLog('--> API request failed with status: ${response}');
+
+      if (requireRestartAppTime > 5) restartAutoAgent();
+
+      requireRestartAppTime++;
     }
   } catch (err) {
     Logs().addLog('--> live error: $err');
@@ -345,6 +357,9 @@ void processActionRequest(String action) {
         break;
       case 'restartFhubTv':
         await restartFhubTv();
+        break;
+      case 'restartAutoAgent':
+        await restartAutoAgent();
         break;
     }
   });
