@@ -27,7 +27,7 @@ bool isClientEnabled = false;
 
 int requireRestartAppTime = 0;
 
-void startBackgroundService() async {
+Future<void> startBackgroundService() async {
   final service = FlutterBackgroundService();
 
   if (!await service.isRunning()) {
@@ -35,7 +35,7 @@ void startBackgroundService() async {
   }
 }
 
-void stopBackgroundService() async {
+Future<void> stopBackgroundService() async {
   final service = FlutterBackgroundService();
 
   if (await service.isRunning()) {
@@ -43,14 +43,33 @@ void stopBackgroundService() async {
   }
 }
 
+Future<void> restartBackgroundService() async {
+  Logs().addLog('Service restarting...');
+
+  final service = FlutterBackgroundService();
+  // Stop the service
+  await stopBackgroundService();
+
+  // Delay to allow cleanup
+  await Future.delayed(Duration(seconds: 2));
+
+  // Restart the service
+  await startBackgroundService();
+}
+
 Future<void> initializeService() async {
   final service = FlutterBackgroundService();
 
   if (await service.isRunning()) {
-    Logs().addLog('FhubTv Agent is already running');
+    if (await isRestartService()) {
+      await restartBackgroundService();
+    } else {
+      Logs().addLog('Service is already running');
+    }
+
     return;
   } else {
-    Logs().addLog('FhubTv Agent is not running, starting it now...');
+    Logs().addLog('Service is not running, starting now...');
   }
 
   await service.configure(
@@ -67,7 +86,7 @@ Future<void> initializeService() async {
     ),
   );
 
-  startBackgroundService();
+  await startBackgroundService();
 }
 
 @pragma('vm:entry-point')

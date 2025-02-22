@@ -61,7 +61,6 @@ Future<void> runStartupCommands() async {
 }
 
 Future<void> restartAutoAgent() async {
-  await runShellCommands(
-      ['am force-stop $appName', 'am start -n $appName/$appName.MainActivity'],
-      true);
+  await setRestartService();
+  await runShellCommand('am start -n $appName/$appName.MainActivity', true);
 }

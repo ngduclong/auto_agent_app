@@ -24,6 +24,21 @@ Future<void> setHostUrl(String data) async {
   prefs.setString("HostUrl", data);
 }
 
+// is restart service
+Future<bool> isRestartService() async {
+  var prefs = await getSharedPreference();
+  bool isClientEnabled = (prefs.getBool("isRestartService") ?? false);
+
+  if (isClientEnabled) prefs.setBool("isRestartService", false);
+
+  return isClientEnabled;
+}
+
+Future<void> setRestartService() async {
+  var prefs = await getSharedPreference();
+  prefs.setBool("isRestartService", true);
+}
+
 // Download Percent
 Future<String> getDownloadPercent() async {
   var prefs = await getSharedPreference();
