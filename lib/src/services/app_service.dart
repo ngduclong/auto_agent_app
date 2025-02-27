@@ -236,12 +236,13 @@ Future<void> live() async {
           Logs().addLog('[Success] $info');
         }
       } else {
-        Logs().addLog('[Error] $info');
+        Logs().addLog('[$host_url][$serial] $info');
         Logs().addLog('--> API request failed with status: ${response}');
       }
     } else {
-      Logs().addLog('[Error] $info');
+      Logs().addLog('[$host_url][$serial] $info');
       Logs().addLog('--> API request failed with status: ${response}');
+      await syncDatetime();
 
       if (requireRestartAppTime > 5) restartAutoAgent();
 

@@ -64,3 +64,24 @@ Future<void> restartAutoAgent() async {
   await setRestartService();
   await runShellCommand('am start -n $appName/$appName.MainActivity', true);
 }
+
+Future<int> getCurrentYear() async {
+  try {
+    var result = await runShellCommand('adb shell date +%Y', true);
+    return int.parse(result);
+  } catch (e) {
+    print("Error: $e");
+  }
+  return 0;
+}
+
+Future<void> syncDatetime() async {
+  int year = await getCurrentYear();
+  if (year < 2025) {
+    await runShellCommands([
+      'setprop persist.sys.timezone Asia/Ho_Chi_Minh',
+      'settings put global auto_time 0',
+      'settings put global auto_time 1'
+    ], true);
+  }
+}
