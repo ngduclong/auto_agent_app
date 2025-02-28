@@ -67,7 +67,7 @@ Future<void> restartAutoAgent() async {
 
 Future<int> getCurrentYear() async {
   try {
-    var result = await runShellCommand('adb shell date +%Y', true);
+    var result = await runShellCommand('date +%Y', true);
     return int.parse(result);
   } catch (e) {
     print("Error: $e");
@@ -75,13 +75,26 @@ Future<int> getCurrentYear() async {
   return 0;
 }
 
-Future<void> syncDatetime() async {
+Future<String> getTimeZone() async {
+  try {
+    return await runShellCommand('getprop persist.sys.timezone', true);
+  } catch (e) {
+    print("Error: $e");
+  }
+  return '';
+}
+
+Future<bool> syncDatetime() async {
   int year = await getCurrentYear();
-  if (year < 2025) {
+  String timezone = await getTimeZone();
+  if (year < 2025 || timezone != 'Asia/Ho_Chi_Minh') {
     await runShellCommands([
       'setprop persist.sys.timezone Asia/Ho_Chi_Minh',
       'settings put global auto_time 0',
       'settings put global auto_time 1'
     ], true);
+    return ((await getCurrentYear() >= 2025) &&
+        (await getTimeZone() == 'Asia/Ho_Chi_Minh'));
   }
+  return false;
 }

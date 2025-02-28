@@ -110,6 +110,7 @@ void onStart(ServiceInstance service) async {
   isClientEnabled = await isClientEnabledGlobal();
   await clearProcessingCache();
   await getDeviceInfo(true);
+  await validateGlobalDatetime();
 
   // Live Processing
   startLiveProcessing();
@@ -242,9 +243,11 @@ Future<void> live() async {
     } else {
       Logs().addLog('[$host_url][$serial] $info');
       Logs().addLog('--> API request failed with status: ${response}');
-      await syncDatetime();
 
-      if (requireRestartAppTime > 5) restartAutoAgent();
+      if (requireRestartAppTime > 5) {
+        validateGlobalDatetime();
+        requireRestartAppTime = 0;
+      }
 
       requireRestartAppTime++;
     }
@@ -425,6 +428,13 @@ Future<bool> validateCheckUpdateInfo() async {
   }
 
   return true;
+}
+
+Future<void> validateGlobalDatetime() async {
+  if (await syncDatetime()) {
+    // await restartFhubTv();
+    // await restartAutoAgent();
+  }
 }
 
 // ----------------------------- THE END -------------------------------------
