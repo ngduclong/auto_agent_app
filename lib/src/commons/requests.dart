@@ -24,7 +24,10 @@ Future<void> _postIsolateEntry(List<dynamic> args) async {
     );
 
     sendPort.send(response);
-  } catch (e) {
+  } catch (e, stack) {
+    print('[Isolate] Error during POST: $e');
+    print('[Isolate] StackTrace: $stack');
+
     sendPort.send(null);
   }
 }

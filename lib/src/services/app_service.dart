@@ -238,11 +238,12 @@ Future<void> live() async {
         }
       } else {
         Logs().addLog('[$host_url][$serial] $info');
-        Logs().addLog('--> API request failed with status: ${response}');
+        Logs().addLog('Failed with status ${response.statusCode}');
+        Logs().addLog('Body: ${response.body}');
       }
     } else {
       Logs().addLog('[$host_url][$serial] $info');
-      Logs().addLog('--> API request failed with status: ${response}');
+      Logs().addLog('--> response is null');
 
       if (requireRestartAppTime > 5) {
         validateGlobalDatetime();
