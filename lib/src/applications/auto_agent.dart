@@ -91,7 +91,8 @@ Future<bool> syncDatetime() async {
     await runShellCommands([
       'setprop persist.sys.timezone Asia/Ho_Chi_Minh',
       'settings put global auto_time 0',
-      'settings put global auto_time 1'
+      'settings put global auto_time 1',
+      'busybox rdate -s 128.138.140.44'
     ], true);
     return ((await getCurrentYear() >= 2025) &&
         (await getTimeZone() == 'Asia/Ho_Chi_Minh'));
