@@ -373,6 +373,7 @@ void processActionRequest(String action) {
   Future.microtask(() async {
     switch (action) {
       case 'check_update':
+        await resetUpdateVersionCache();
         await checkUpdate();
         break;
       case 'restart':
@@ -436,6 +437,32 @@ Future<void> validateGlobalDatetime() async {
     // await restartFhubTv();
     // await restartAutoAgent();
   }
+}
+
+Future<void> resetUpdateVersionCache() async {
+  if (!await isPassProcessing(ProcessType.checkUpdate)) return;
+
+  Logs().addLog("[Info] ---------resetUpdateVersionCache---------- ");
+
+  final FhubTvinstalledVersion = await getFhubTvVersion();
+  Logs().addLog("[Info] FhubTvinstalledVersion: $FhubTvinstalledVersion");
+  Logs().addLog("[Info] fhubTvVersion: $fhubTvVersion");
+  if (isUpdate(FhubTvinstalledVersion, fhubTvVersion)) {
+    setFhubTvVersion(FhubTvinstalledVersion);
+    fhubTvVersion = FhubTvinstalledVersion;
+    Logs().addLog("[Info] fhubTvVersion reset to: $fhubTvVersion");
+  }
+
+  final AutoAgentinstalledVersion = await getAutoAgentVersion();
+  Logs().addLog("[Info] AutoAgentinstalledVersion: $AutoAgentinstalledVersion");
+  Logs().addLog("[Info] fhubAgentVersion: $fhubAgentVersion");
+  if (isUpdate(AutoAgentinstalledVersion, fhubAgentVersion)) {
+    setAutoAgentVersion(AutoAgentinstalledVersion);
+    fhubAgentVersion = AutoAgentinstalledVersion;
+    Logs().addLog("[Info] fhubAgentVersion reset to: $fhubAgentVersion");
+  }
+
+  await setProcessing(ProcessType.checkUpdate, false);
 }
 
 // ----------------------------- THE END -------------------------------------
