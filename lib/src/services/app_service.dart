@@ -2,6 +2,7 @@ import 'dart:isolate';
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter_background_service/flutter_background_service.dart';
+// import 'package:intl/intl.dart';
 
 import '../datas/global_data.dart';
 import '../commons/requests.dart';
@@ -12,9 +13,9 @@ import '../applications/fhub_tv.dart';
 import '../applications/auto_agent.dart';
 // import './noti_service.dart';
 
-String host_url = 'http://172.27.4.63';
-String url_live = '$host_url/api/client/live-agent';
-String url_check_update = '$host_url/api/client/check-update-agent';
+String hostUrl = 'http://172.27.4.63';
+String urlAlive = '$hostUrl/api/client/agent/alive';
+String urlCheckUpdate = '$hostUrl/api/client/agent/check-update';
 
 String serial = '';
 String localIp = '';
@@ -26,6 +27,7 @@ int displayOrientationReponse = -1;
 bool isClientEnabled = false;
 
 int requireRestartAppTime = 0;
+String aliveTimeRange = '';
 
 Future<void> startBackgroundService() async {
   final service = FlutterBackgroundService();
@@ -125,6 +127,12 @@ void onStart(ServiceInstance service) async {
       timer.cancel();
     }
   });
+
+  // Check time for shutdown
+  Timer.periodic(const Duration(minutes: 5), (timer) async {
+    await checkTimeForShutdown();
+    timer.cancel();
+  });
 }
 
 // ----------------------------- Timer Processing ----------------------------------
@@ -154,6 +162,7 @@ Future<void> getDeviceInfo(bool isReload) async {
     await getUrlInfo();
     serial = await getSerial();
     localIp = await getLocalIp();
+    aliveTimeRange = await getAliveTimeRange();
 
     if (publicIp == '' || isReload) {
       publicIp = await getPublicIp();
@@ -207,7 +216,7 @@ Future<void> live() async {
 
     String info =
         "version: $fhubTvVersion\nagent_version: $fhubAgentVersion\nip_add: $localIp\nip_wan: $publicIp $status";
-    var response = await post(url_live, {"serial": serial, "info": info});
+    var response = await post(urlAlive, {"serial": serial, "info": info});
 
     if (response != null) {
       if (response.statusCode == 200) {
@@ -230,6 +239,20 @@ Future<void> live() async {
               Logs().addLog("setIsClientEnabled: $isClientEnabled");
             }
 
+            if (result['aliveTimeRange'] != null &&
+                validateTimeRange(result['aliveTimeRange'])) {
+              if (result['aliveTimeRange'] != aliveTimeRange) {
+                aliveTimeRange = result['aliveTimeRange'];
+                setAliveTimeRange(aliveTimeRange);
+                Logs().addLog("setAliveTimeRange: $aliveTimeRange");
+              }
+              await checkTimeForShutdown();
+            } else if (aliveTimeRange != '-') {
+              aliveTimeRange = '-';
+              setAliveTimeRange('-');
+              Logs().addLog("remove aliveTimeRange.");
+            }
+
             processActionRequest(result['action']);
           }
 
@@ -237,12 +260,12 @@ Future<void> live() async {
           Logs().addLog('[Success] $info');
         }
       } else {
-        Logs().addLog('[$host_url][$serial] $info');
+        Logs().addLog('[$hostUrl][$serial] $info');
         Logs().addLog('Failed with status ${response.statusCode}');
         Logs().addLog('Body: ${response.body}');
       }
     } else {
-      Logs().addLog('[$host_url][$serial] $info');
+      Logs().addLog('[$hostUrl][$serial] $info');
       Logs().addLog('--> response is null');
 
       if (requireRestartAppTime > 5) {
@@ -277,7 +300,7 @@ Future<void> checkUpdate() async {
 
   await getFhubTVInfo(true);
   try {
-    var response = await post(url_check_update, {});
+    var response = await post(urlCheckUpdate, {});
 
     if (response?.statusCode == 200) {
       var responseBody = jsonDecode(response.body);
@@ -313,12 +336,12 @@ Future<void> updateApp(var data) async {
   if (isUpdate(fhubTvVersion, appFhubTvInfo['version']) ||
       !_isAppFhubTvInstalled) {
     if (!_isAppFhubTvInstalled) {
-      if (await intallAppFhubTv('$host_url${appFhubTvInfo['url']}')) {
+      if (await intallAppFhubTv('$hostUrl${appFhubTvInfo['url']}')) {
         await changeDisplayOrientation(true);
         await restart();
       }
     } else if (FhubTvinstalledVersion != appFhubTvInfo['version']) {
-      if (await updateAppFhubTv('$host_url${appFhubTvInfo['url']}')) {
+      if (await updateAppFhubTv('$hostUrl${appFhubTvInfo['url']}')) {
         fhubAgentVersion = await getAppAutoAgentVersion();
         fhubTvVersion = await getAppFhubTvVersion();
         changeDisplayOrientation(true);
@@ -334,7 +357,7 @@ Future<void> updateApp(var data) async {
 
   if (isUpdate(fhubAgentVersion, appAutoAgentInfo['version'])) {
     if (AutoAgentinstalledVersion != appAutoAgentInfo['version']) {
-      await updateAppAutoAgent('$host_url${appAutoAgentInfo['url']}');
+      await updateAppAutoAgent('$hostUrl${appAutoAgentInfo['url']}');
     }
   }
 }
@@ -391,11 +414,11 @@ void processActionRequest(String action) {
 }
 
 Future<void> getUrlInfo() async {
-  String _host_url = await getHostUrl();
-  if (host_url != _host_url) {
-    host_url = _host_url;
-    url_live = '$host_url/api/client/live-agent';
-    url_check_update = '$host_url/api/client/check-update-agent';
+  String _hostUrl = await getHostUrl();
+  if (hostUrl != _hostUrl) {
+    hostUrl = _hostUrl;
+    urlAlive = '$hostUrl/api/client/agent/alive';
+    urlCheckUpdate = '$hostUrl/api/client/agent/check-update';
   }
 }
 
@@ -410,8 +433,8 @@ Future<bool> validateLiveInfo() async {
     return false;
   }
 
-  if (host_url == '') {
-    Logs().addLog("[Warning] host_url is not found!");
+  if (hostUrl == '') {
+    Logs().addLog("[Warning] hostUrl is not found!");
     return false;
   }
 
@@ -424,7 +447,7 @@ Future<bool> validateCheckUpdateInfo() async {
     return false;
   }
 
-  if (host_url == '') {
+  if (hostUrl == '') {
     Logs().addLog("[Warning] Host url is not found!");
     return false;
   }
@@ -465,4 +488,26 @@ Future<void> resetUpdateVersionCache() async {
   await setProcessing(ProcessType.checkUpdate, false);
 }
 
+Future<void> checkTimeForShutdown() async {
+  if (!validateTimeRange(aliveTimeRange)) return;
+
+  try {
+    final parts = aliveTimeRange.split('-');
+    DateTime startDatetime = parseCurrentDateWithHourMinute(parts[0]);
+    DateTime endDatetime = parseCurrentDateWithHourMinute(parts[1]);
+    DateTime now = DateTime.now();
+
+    // final formatter = DateFormat('yyyy-MM-dd HH:mm:ss');
+    // Logs().addLog("[Info] startDatetime: ${formatter.format(startDatetime)}");
+    // Logs().addLog("[Info] endDatetime: ${formatter.format(endDatetime)}");
+    // Logs().addLog("[Info] now: ${formatter.format(now)}");
+
+    if (!isBetween(now, startDatetime, endDatetime)) {
+      Logs().addLog("[Info] The device is turning off now.");
+      await shutdown();
+    }
+  } catch (err) {
+    Logs().addLog("[Error] checkTimeForShutdown error: $err.");
+  }
+}
 // ----------------------------- THE END -------------------------------------

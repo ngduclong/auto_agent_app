@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui';
 import './share_reference.dart';
 
 // Serial
@@ -22,6 +21,17 @@ Future<String> getHostUrl() async {
 Future<void> setHostUrl(String data) async {
   var prefs = await getSharedPreference();
   prefs.setString("HostUrl", data);
+}
+
+// Time
+Future<String> getAliveTimeRange() async {
+  var prefs = await getSharedPreference();
+  return (prefs.getString("aliveTimeRange") ?? '');
+}
+
+Future<void> setAliveTimeRange(String data) async {
+  var prefs = await getSharedPreference();
+  prefs.setString("aliveTimeRange", data);
 }
 
 // is restart service

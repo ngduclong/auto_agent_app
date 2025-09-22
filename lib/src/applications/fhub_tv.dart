@@ -159,6 +159,10 @@ Future<void> restart() async {
   await runShellCommand('reboot', false);
 }
 
+Future<void> shutdown() async {
+  await runShellCommand('reboot -p', false);
+}
+
 Future<void> restartFhubTv() async {
   await runShellCommand('am force-stop $appName', true);
   await runShellCommand('am start -n $appName/$appName.MainActivity', true);
