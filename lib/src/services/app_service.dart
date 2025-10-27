@@ -21,10 +21,12 @@ String serial = '';
 String localIp = '';
 String publicIp = '';
 String fhubTvVersion = '';
-String fhubAgentVersion = '';
+String autoAgentVersion = '';
 int displayOrientation = -1;
 int displayOrientationReponse = -1;
 bool isClientEnabled = false;
+DateTime startUpTime = DateTime.now();
+String uptime = '';
 
 int requireRestartAppTime = 0;
 String aliveTimeRange = '';
@@ -163,6 +165,7 @@ Future<void> getDeviceInfo(bool isReload) async {
     serial = await getSerial();
     localIp = await getLocalIp();
     aliveTimeRange = await getAliveTimeRange();
+    await calcUpTime();
 
     if (publicIp == '' || isReload) {
       publicIp = await getPublicIp();
@@ -186,8 +189,8 @@ Future<void> getFhubTVInfo(bool isReload) async {
       fhubTvVersion = await getAppFhubTvVersion();
     }
 
-    if (fhubAgentVersion == '' || isReload) {
-      fhubAgentVersion = await getAppAutoAgentVersion();
+    if (autoAgentVersion == '' || isReload) {
+      autoAgentVersion = await getAppAutoAgentVersion();
     }
   } catch (e) {
     Logs().addLog('Error getting FhubTv info: $e');
@@ -215,8 +218,9 @@ Future<void> live() async {
     if (status != '') status = '\n=>$status';
 
     String info =
-        "version: $fhubTvVersion\nagent_version: $fhubAgentVersion\nip_add: $localIp\nip_wan: $publicIp $status";
-    var response = await post(urlAlive, {"serial": serial, "info": info});
+        "version: $fhubTvVersion\nagent_version: $autoAgentVersion\nip_add: $localIp\nip_wan: $publicIp $status";
+    var response = await post(
+        urlAlive, {"serial": serial, "uptime": uptime, "info": info});
 
     if (response != null) {
       if (response.statusCode == 200) {
@@ -257,15 +261,15 @@ Future<void> live() async {
           }
 
           requireRestartAppTime = 0;
-          Logs().addLog('[Success] $info');
+          Logs().addLog('[Success][$hostUrl][$serial][$uptime] $info');
         }
       } else {
-        Logs().addLog('[$hostUrl][$serial] $info');
+        Logs().addLog('[Error][$hostUrl][$serial][$uptime] $info');
         Logs().addLog('Failed with status ${response.statusCode}');
         Logs().addLog('Body: ${response.body}');
       }
     } else {
-      Logs().addLog('[$hostUrl][$serial] $info');
+      Logs().addLog('[Error][$hostUrl][$serial][$uptime] $info');
       Logs().addLog('--> response is null');
 
       if (requireRestartAppTime > 5) {
@@ -327,10 +331,14 @@ Future<void> updateApp(var data) async {
   // Fhub Tv
   final appFhubTvInfo = data['FhubTv'];
 
-  final FhubTvinstalledVersion = await getFhubTvVersion();
+  final FhubTvVersionCached = await getFhubTvVersion();
+
+  // cache lại version vừa update, nếu tự động update lại sẽ bị chặn
   setFhubTvVersion(appFhubTvInfo['version']);
+
   await setDownloadPercent(0);
 
+  // kiểm tra xem App TV Box đã được cài chưa?
   bool _isAppFhubTvInstalled = await isAppFhubTvInstalled();
 
   if (isUpdate(fhubTvVersion, appFhubTvInfo['version']) ||
@@ -340,9 +348,10 @@ Future<void> updateApp(var data) async {
         await changeDisplayOrientation(true);
         await restart();
       }
-    } else if (FhubTvinstalledVersion != appFhubTvInfo['version']) {
+    } else if (FhubTvVersionCached != appFhubTvInfo['version']) {
+      // Nếu đã update rồi thì không update lại
       if (await updateAppFhubTv('$hostUrl${appFhubTvInfo['url']}')) {
-        fhubAgentVersion = await getAppAutoAgentVersion();
+        autoAgentVersion = await getAppAutoAgentVersion();
         fhubTvVersion = await getAppFhubTvVersion();
         changeDisplayOrientation(true);
       }
@@ -352,11 +361,14 @@ Future<void> updateApp(var data) async {
   // Fhub Tv Agent
   final appAutoAgentInfo = data['AutoAgent'];
 
-  final AutoAgentinstalledVersion = await getAutoAgentVersion();
+  // cache lại version vừa update, nếu tự động update lại sẽ bị chặn
+  final AutoAgentVersionCached = await getAutoAgentVersion();
+
   setAutoAgentVersion(appAutoAgentInfo['version']);
 
-  if (isUpdate(fhubAgentVersion, appAutoAgentInfo['version'])) {
-    if (AutoAgentinstalledVersion != appAutoAgentInfo['version']) {
+  if (isUpdate(autoAgentVersion, appAutoAgentInfo['version'])) {
+    // Nếu đã update rồi thì không update lại
+    if (AutoAgentVersionCached != appAutoAgentInfo['version']) {
       await updateAppAutoAgent('$hostUrl${appAutoAgentInfo['url']}');
     }
   }
@@ -400,7 +412,6 @@ void processActionRequest(String action) {
         await checkUpdate();
         break;
       case 'restart':
-        await restartFhubTv();
         await restart();
         break;
       case 'restartFhubTv':
@@ -467,22 +478,24 @@ Future<void> resetUpdateVersionCache() async {
 
   Logs().addLog("[Info] ---------resetUpdateVersionCache---------- ");
 
-  final FhubTvinstalledVersion = await getFhubTvVersion();
-  Logs().addLog("[Info] FhubTvinstalledVersion: $FhubTvinstalledVersion");
-  Logs().addLog("[Info] fhubTvVersion: $fhubTvVersion");
-  if (isUpdate(FhubTvinstalledVersion, fhubTvVersion)) {
-    setFhubTvVersion(FhubTvinstalledVersion);
-    fhubTvVersion = FhubTvinstalledVersion;
-    Logs().addLog("[Info] fhubTvVersion reset to: $fhubTvVersion");
+  final FhubTvVersionCached = await getFhubTvVersion();
+  Logs().addLog("[Info] FhubTvVersion cached: $FhubTvVersionCached");
+  Logs().addLog("[Info] FhubTvVersion: $fhubTvVersion");
+
+  // Nếu version cache khác với version đã install thì set lại cache cho đúng
+  if (fhubTvVersion != FhubTvVersionCached) {
+    setFhubTvVersion(fhubTvVersion);
+    Logs().addLog("[Info] FhubTvVersion cached reset to: $fhubTvVersion");
   }
 
-  final AutoAgentinstalledVersion = await getAutoAgentVersion();
-  Logs().addLog("[Info] AutoAgentinstalledVersion: $AutoAgentinstalledVersion");
-  Logs().addLog("[Info] fhubAgentVersion: $fhubAgentVersion");
-  if (isUpdate(AutoAgentinstalledVersion, fhubAgentVersion)) {
-    setAutoAgentVersion(AutoAgentinstalledVersion);
-    fhubAgentVersion = AutoAgentinstalledVersion;
-    Logs().addLog("[Info] fhubAgentVersion reset to: $fhubAgentVersion");
+  final AutoAgentVersionCached = await getAutoAgentVersion();
+  Logs().addLog("[Info] AutoAgentVersion cached: $AutoAgentVersionCached");
+  Logs().addLog("[Info] AutoAgentVersion: $autoAgentVersion");
+
+  // Nếu version cache khác với version đã install thì set lại cache cho đúng
+  if (autoAgentVersion != AutoAgentVersionCached) {
+    setAutoAgentVersion(autoAgentVersion);
+    Logs().addLog("[Info] AutoAgentVersion cached reset to: $autoAgentVersion");
   }
 
   await setProcessing(ProcessType.checkUpdate, false);
@@ -508,6 +521,47 @@ Future<void> checkTimeForShutdown() async {
     }
   } catch (err) {
     Logs().addLog("[Error] checkTimeForShutdown error: $err.");
+  }
+}
+
+Future<void> calcUpTime() async {
+  try {
+    if (uptime.isEmpty) {
+      String _uptime = await getUpTimeDevice();
+      if (_uptime.isNotEmpty) {
+        startUpTime =
+            DateTime.now().subtract(Duration(minutes: int.parse(_uptime)));
+        Logs().addLog("[Info] set startUpTime: $startUpTime");
+      }
+    }
+
+    // Fix startUp time
+    if (uptime.isNotEmpty) await fixStartUpTime();
+
+    DateTime now = DateTime.now();
+
+    Logs().addLog("[Info] uptime: $uptime");
+    Logs().addLog("[Info] now: $now");
+    Logs().addLog("[Info] startUpTime: $startUpTime");
+    Duration diff = now.difference(startUpTime);
+
+    String uptimeNew = diff.inMinutes <= 0 ? '1' : diff.inMinutes.toString();
+
+    if (uptime != uptimeNew) {
+      uptime = uptimeNew;
+      Logs().addLog("[Info] set uptime: $uptimeNew");
+    }
+  } catch (e) {}
+}
+
+Future<void> fixStartUpTime() async {
+  if (startUpTime.year < 2025 && DateTime.now().year >= 2025) {
+    String _uptime = await getUpTimeDevice();
+    if (_uptime.isNotEmpty) {
+      startUpTime =
+          DateTime.now().subtract(Duration(minutes: int.parse(_uptime)));
+      Logs().addLog("[Info] set startUpTime: $startUpTime");
+    }
   }
 }
 // ----------------------------- THE END -------------------------------------

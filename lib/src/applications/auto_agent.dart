@@ -99,3 +99,20 @@ Future<bool> syncDatetime() async {
   }
   return false;
 }
+
+Future<String> getUpTimeDevice() async {
+  try {
+    String uptime = await runShellCommand("cat /proc/uptime", true);
+
+    final parts = uptime.trim().split(' ');
+    if (parts.isEmpty) return '';
+
+    final seconds = double.tryParse(parts[0]) ?? 0;
+    final minutes = (seconds / 60).floor();
+
+    return minutes.toString();
+  } catch (e) {
+    print("Error: $e");
+  }
+  return '';
+}
