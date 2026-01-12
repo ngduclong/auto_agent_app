@@ -167,3 +167,18 @@ Future<void> restartFhubTv() async {
   await runShellCommand('am force-stop $appName', true);
   await runShellCommand('am start -n $appName/$appName.MainActivity', true);
 }
+
+Future<String> getVideoFiles() async {
+  try {
+    String videoFiles = await runShellCommand(
+        "ls -1 /sdcard/Android/data/com.example.exoplayer/files/Download/",
+        true);
+
+    if (videoFiles.isEmpty) return '';
+
+    return videoFiles;
+  } catch (e) {
+    print("Error: $e");
+  }
+  return '';
+}

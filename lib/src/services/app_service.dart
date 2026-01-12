@@ -27,6 +27,8 @@ int displayOrientationReponse = -1;
 bool isClientEnabled = false;
 DateTime startUpTime = DateTime.now();
 String uptime = '';
+String videoFiles = '';
+bool isAutoCheckUpdated = false;
 
 int requireRestartAppTime = 0;
 String aliveTimeRange = '';
@@ -125,8 +127,12 @@ void onStart(ServiceInstance service) async {
   // Update when start service
   Timer.periodic(const Duration(seconds: 60), (timer) async {
     if (localIp != '') {
-      await checkUpdate();
-      timer.cancel();
+      if (!isAutoCheckUpdated) {
+        await checkUpdate();
+        isAutoCheckUpdated = true;
+      }
+
+      await getVideoFilesInfo();
     }
   });
 
@@ -166,6 +172,10 @@ Future<void> getDeviceInfo(bool isReload) async {
     localIp = await getLocalIp();
     aliveTimeRange = await getAliveTimeRange();
     await calcUpTime();
+
+    if (videoFiles == '' || isReload) {
+      await getVideoFilesInfo();
+    }
 
     if (publicIp == '' || isReload) {
       publicIp = await getPublicIp();
@@ -219,8 +229,12 @@ Future<void> live() async {
 
     String info =
         "version: $fhubTvVersion\nagent_version: $autoAgentVersion\nip_add: $localIp\nip_wan: $publicIp $status";
-    var response = await post(
-        urlAlive, {"serial": serial, "uptime": uptime, "info": info});
+    var response = await post(urlAlive, {
+      "serial": serial,
+      "uptime": uptime,
+      "videoFiles": videoFiles,
+      "info": info
+    });
 
     if (response != null) {
       if (response.statusCode == 200) {
@@ -564,4 +578,11 @@ Future<void> fixStartUpTime() async {
     }
   }
 }
+
+Future<void> getVideoFilesInfo() async {
+  if (fhubTvVersion != '') {
+    videoFiles = await getVideoFiles();
+  }
+}
+
 // ----------------------------- THE END -------------------------------------
